@@ -134,7 +134,12 @@ func (g *GateModular) listBucketReadRecordHandler(w http.ResponseWriter, r *http
 		}
 	}()
 
-	ctx := context.Background()
+	reqCtx, err := NewRequestContext(r, g)
+	defer reqCtx.Cancel()
+	if err != nil {
+		return
+	}
+	ctx := reqCtx.Context()
 	vars := mux.Vars(r)
 	bucketName := vars["bucket"]
 
@@ -142,6 +147,10 @@ func (g *GateModular) listBucketReadRecordHandler(w http.ResponseWriter, r *http
 	if err != nil {
 		log.CtxErrorw(ctx, "failed to get bucket info from consensus", "bucketName", bucketName, "error", err)
 		err = ErrConsensusWithDetail("failed to get bucket info from consensus, bucket_name: " + bucketName + ", error: " + err.Error())
+		return
+	}
+	if reqCtx.Account() == "" || !strings.EqualFold(reqCtx.Account(), bucketInfo.GetOwner()) {
+		err = ErrNoPermission
 		return
 	}
 	spID, err := g.getSPID()
