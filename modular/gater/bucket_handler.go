@@ -134,13 +134,39 @@ func (g *GateModular) listBucketReadRecordHandler(w http.ResponseWriter, r *http
 		}
 	}()
 
-	bucketInfo, err := g.authorizeBucketReport(r)
+	reqCtx, err := NewRequestContext(r, g)
+	defer reqCtx.Cancel()
 	if err != nil {
 		return
 	}
-	ctx := r.Context()
+	ctx := reqCtx.Context()
 	vars := mux.Vars(r)
-	bucketName := bucketInfo.BucketName
+	bucketName := vars["bucket"]
+
+	bucketInfo, err := g.baseApp.Consensus().QueryBucketInfo(ctx, bucketName)
+	if err != nil {
+		log.CtxErrorw(ctx, "failed to get bucket info from consensus", "bucketName", bucketName, "error", err)
+		err = ErrConsensusWithDetail("failed to get bucket info from consensus, bucket_name: " + bucketName + ", error: " + err.Error())
+		return
+	}
+	if reqCtx.Account() == "" || !strings.EqualFold(reqCtx.Account(), bucketInfo.GetOwner()) {
+		err = ErrNoPermission
+		return
+	}
+	spID, err := g.getSPID()
+	if err != nil {
+		return
+	}
+	bucketSPID, err := util.GetBucketPrimarySPID(ctx, g.baseApp.Consensus(), bucketInfo)
+	if err != nil {
+		return
+	}
+	if bucketSPID != spID {
+		log.CtxErrorw(ctx, "sp operator address mismatch", "actual_sp_id", spID,
+			"expected_sp_id", bucketSPID)
+		err = ErrMismatchSp
+		return
+	}
 
 	startTimestampUs, err = util.StringToInt64(vars["start_ts"])
 	if err != nil {
