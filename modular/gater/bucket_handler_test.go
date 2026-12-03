@@ -181,12 +181,49 @@ func TestGateModular_listBucketReadRecordHandler(t *testing.T) {
 	ownerKey, err := crypto.GenerateKey()
 	require.NoError(t, err)
 	owner := strings.ToLower(crypto.PubkeyToAddress(ownerKey.PublicKey).Hex())
+	const otherOwner = "0x0000000000000000000000000000000000000001"
+	reportRequest := func() *http.Request {
+		return httptest.NewRequest(http.MethodGet, "/"+mockBucketName+"?list-read-record&max-records=1&start-timestamp=0&end-timestamp=1", nil)
+	}
 	cases := []struct {
 		name         string
 		fn           func() *GateModular
 		request      func() *http.Request
+		unsigned     bool
+		wantStatus   int
 		wantedResult string
 	}{
+		{
+			name: "anonymous",
+			fn: func() *GateModular {
+				g := setup(t)
+				ctrl := gomock.NewController(t)
+				g.baseApp.SetConsensus(consensus.NewMockConsensus(ctrl))
+				g.baseApp.SetGfSpClient(gfspclient.NewMockGfSpClientAPI(ctrl))
+				return g
+			},
+			request: reportRequest, unsigned: true, wantStatus: http.StatusBadRequest, wantedResult: "unsupported sign type",
+		},
+		{
+			name: "non-owner on public bucket",
+			fn: func() *GateModular {
+				g := setup(t)
+				ctrl := gomock.NewController(t)
+				cons := consensus.NewMockConsensus(ctrl)
+				cons.EXPECT().QueryBucketInfo(gomock.Any(), mockBucketName).Return(&storagetypes.BucketInfo{
+					BucketName: mockBucketName, Owner: otherOwner, Visibility: storagetypes.VISIBILITY_TYPE_PUBLIC_READ,
+				}, nil)
+				g.baseApp.SetConsensus(cons)
+				g.baseApp.SetGfSpClient(gfspclient.NewMockGfSpClientAPI(ctrl))
+				return g
+			},
+			request: func() *http.Request {
+				req := reportRequest()
+				req.Header.Set(GnfdUserAddressHeader, otherOwner)
+				return req
+			},
+			wantStatus: http.StatusUnauthorized, wantedResult: "no permission",
+		},
 		{
 			name: "no permission to operate",
 			fn: func() *GateModular {
@@ -205,9 +242,7 @@ func TestGateModular_listBucketReadRecordHandler(t *testing.T) {
 			request: func() *http.Request {
 				path := fmt.Sprintf("%s%s.%s/?%s&%s&%s&%s", scheme, mockBucketName, testDomain, ListBucketReadRecordQuery,
 					ListBucketReadRecordMaxRecordsQuery, StartTimestampUs, EndTimestampUs)
-				req := httptest.NewRequest(http.MethodGet, path, strings.NewReader(""))
-				signBucketReportRequest(t, req, ownerKey, time.Now().Add(time.Minute))
-				return req
+				return httptest.NewRequest(http.MethodGet, path, nil)
 			},
 			wantedResult: "mismatch sp",
 		},
@@ -226,9 +261,7 @@ func TestGateModular_listBucketReadRecordHandler(t *testing.T) {
 			request: func() *http.Request {
 				path := fmt.Sprintf("%s%s.%s/?%s&%s&%s&%s", scheme, mockBucketName, testDomain, ListBucketReadRecordQuery,
 					ListBucketReadRecordMaxRecordsQuery, StartTimestampUs, EndTimestampUs)
-				req := httptest.NewRequest(http.MethodGet, path, strings.NewReader(""))
-				signBucketReportRequest(t, req, ownerKey, time.Now().Add(time.Minute))
-				return req
+				return httptest.NewRequest(http.MethodGet, path, nil)
 			},
 			wantedResult: "failed to get bucket info from consensus",
 		},
@@ -250,9 +283,7 @@ func TestGateModular_listBucketReadRecordHandler(t *testing.T) {
 			request: func() *http.Request {
 				path := fmt.Sprintf("%s%s.%s/?%s&%s=%s&%s=%s&%s=%s", scheme, mockBucketName, testDomain, ListBucketReadRecordQuery,
 					ListBucketReadRecordMaxRecordsQuery, "a", StartTimestampUs, "b", EndTimestampUs, "c")
-				req := httptest.NewRequest(http.MethodGet, path, strings.NewReader(""))
-				signBucketReportRequest(t, req, ownerKey, time.Now().Add(time.Minute))
-				return req
+				return httptest.NewRequest(http.MethodGet, path, nil)
 			},
 			wantedResult: "invalid request params for query",
 		},
@@ -274,9 +305,7 @@ func TestGateModular_listBucketReadRecordHandler(t *testing.T) {
 			request: func() *http.Request {
 				path := fmt.Sprintf("%s%s.%s/?%s&%s=%s&%s=%s&%s=%s", scheme, mockBucketName, testDomain, ListBucketReadRecordQuery,
 					ListBucketReadRecordMaxRecordsQuery, "a", StartTimestampUs, "10", EndTimestampUs, "c")
-				req := httptest.NewRequest(http.MethodGet, path, strings.NewReader(""))
-				signBucketReportRequest(t, req, ownerKey, time.Now().Add(time.Minute))
-				return req
+				return httptest.NewRequest(http.MethodGet, path, nil)
 			},
 			wantedResult: "invalid request params for query",
 		},
@@ -298,9 +327,7 @@ func TestGateModular_listBucketReadRecordHandler(t *testing.T) {
 			request: func() *http.Request {
 				path := fmt.Sprintf("%s%s.%s/?%s&%s=%s&%s=%s&%s=%s", scheme, mockBucketName, testDomain, ListBucketReadRecordQuery,
 					ListBucketReadRecordMaxRecordsQuery, "a", StartTimestampUs, "10", EndTimestampUs, "2")
-				req := httptest.NewRequest(http.MethodGet, path, strings.NewReader(""))
-				signBucketReportRequest(t, req, ownerKey, time.Now().Add(time.Minute))
-				return req
+				return httptest.NewRequest(http.MethodGet, path, nil)
 			},
 			wantedResult: "invalid request params for query",
 		},
@@ -324,9 +351,7 @@ func TestGateModular_listBucketReadRecordHandler(t *testing.T) {
 			request: func() *http.Request {
 				path := fmt.Sprintf("%s%s.%s/?%s&%s=%s&%s=%s&%s=%s", scheme, mockBucketName, testDomain, ListBucketReadRecordQuery,
 					ListBucketReadRecordMaxRecordsQuery, "-1", StartTimestampUs, "10", EndTimestampUs, "2")
-				req := httptest.NewRequest(http.MethodGet, path, strings.NewReader(""))
-				signBucketReportRequest(t, req, ownerKey, time.Now().Add(time.Minute))
-				return req
+				return httptest.NewRequest(http.MethodGet, path, nil)
 			},
 			wantedResult: "mock error",
 		},
@@ -356,10 +381,9 @@ func TestGateModular_listBucketReadRecordHandler(t *testing.T) {
 			request: func() *http.Request {
 				path := fmt.Sprintf("%s%s.%s/?%s&%s=%s&%s=%s&%s=%s", scheme, mockBucketName, testDomain, ListBucketReadRecordQuery,
 					ListBucketReadRecordMaxRecordsQuery, "-1", StartTimestampUs, "10", EndTimestampUs, "2")
-				req := httptest.NewRequest(http.MethodGet, path, strings.NewReader(""))
-				signBucketReportRequest(t, req, ownerKey, time.Now().Add(time.Minute))
-				return req
+				return httptest.NewRequest(http.MethodGet, path, nil)
 			},
+			wantStatus:   http.StatusOK,
 			wantedResult: "<ObjectName>" + mockObjectName + "</ObjectName>",
 		},
 	}
@@ -367,15 +391,20 @@ func TestGateModular_listBucketReadRecordHandler(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			router := mockListBucketReadRecordHandler(t, tt.fn())
 			w := httptest.NewRecorder()
-			router.ServeHTTP(w, tt.request())
-			if tt.name == "success" {
-				require.Equal(t, http.StatusOK, w.Code)
+			req := tt.request()
+			req.Header.Set(commonhttp.HTTPHeaderExpiryTimestamp, time.Now().Add(time.Minute).UTC().Format(ExpiryDateFormat))
+			if !tt.unsigned {
+				sig, err := crypto.Sign(commonhttp.GetMsgToSignInGNFD1Auth(req), ownerKey)
+				require.NoError(t, err)
+				req.Header.Set(GnfdAuthorizationHeader, fmt.Sprintf("%s,Signature=%x", commonhttp.Gnfd1Ecdsa, sig))
+			}
+			router.ServeHTTP(w, req)
+			if tt.wantStatus != 0 {
+				require.Equal(t, tt.wantStatus, w.Code, w.Body.String())
 			}
 			assert.Contains(t, w.Body.String(), tt.wantedResult)
 		})
 	}
-
-	checkBucketReportDenials(t, mockListBucketReadRecordHandler, ListBucketReadRecordQuery+"&"+ListBucketReadRecordMaxRecordsQuery+"=1&"+StartTimestampUs+"=0&"+EndTimestampUs+"=1")
 }
 
 func mockQueryBucketMigrationProgressRoute(t *testing.T, g *GateModular) *mux.Router {
