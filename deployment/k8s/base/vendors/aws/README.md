@@ -13,13 +13,13 @@
     "SP_DB_ADDRESS":"xxx:3306",
     "SP_DB_DATABASE":"storage_provider_db",
     "BLOCK_SYNCER_DSN":"xxx",
-    "BLOCK_SYNCER_DSN_SWITCHED":"username:password@tcp(db_url)/dbname?parseTime=true&multiStatements=true&loc=Local",
+    "BLOCK_SYNCER_DSN_SWITCHED":"<block-syncer-switched-dsn>",
     "BS_DB_USER":"xxx",
     "BS_DB_PASSWORD":"xxx",
     "BS_DB_ADDRESS":"xxx:3306",
     "BS_DB_DATABASE":"block_syncer",
-    "BS_DB_SWITCHED_USER":"greenfield",
-    "BS_DB_SWITCHED_PASSWORD":"02aMU4miGcdGZRfb",
+    "BS_DB_SWITCHED_USER":"<bs-db-switched-user>",
+    "BS_DB_SWITCHED_PASSWORD":"<bs-db-switched-password>",
     "BS_DB_SWITCHED_ADDRESS":"greenfield-sp-dev-metadata-instance-1.cnvhwydws6wc.ap-northeast-1.rds.amazonaws.com",
     "BS_DB_SWITCHED_DATABASE":"block_syncer_backup",
     "SIGNER_OPERATOR_PRIV_KEY":"<signer-operator-priv-key>",
@@ -30,6 +30,6 @@
     "AWS_ACCESS_KEY":"xxx",
     "AWS_SECRET_KEY":"xxx",
     "BUCKET_URL":"https://s3.<region>.amazonaws.com/<bucket-name>",
-    "P2P_PRIVATE_KEY":"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+    "P2P_PRIVATE_KEY":"<p2p-private-key>"
     }
 ```
