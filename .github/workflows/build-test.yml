@@ -57,6 +57,7 @@ jobs:
 
     - name: Test Build
       run: |
+        echo "SP CI smoke test 2: running make build"
         make build
 
 #  build-test-success:
