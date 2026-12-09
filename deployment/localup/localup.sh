@@ -129,7 +129,8 @@ function make_config() {
     else
       p2p_port="127.0.0.1:"$((SP_START_PORT+1000*$index + 1))
       sed -i -e "s/P2PAddress = '.*'/P2PAddress = '${p2p_port}'/g" config.toml
-      sed -i -e "s/Bootstrap = \[\]/Bootstrap = \[\'16Uiu2HAmG4KTyFsK71BVwjY4z6WwcNBVb6vAiuuL9ASWdqiTzNZH@127.0.0.1:9633\'\]/g" config.toml
+      sed -i -e "s|^\([[:space:]]*P2PBootstrap[[:space:]]*=[[:space:]]*\)\[[[:space:]]*\]|\1['${SP0_P2P_NODE_ID}@127.0.0.1:9633']|;
+        /^[[:space:]]*P2PBootstrap[[:space:]]*=/s|\(['\"]\)[[:alnum:]]\{1,\}@127\.0\.0\.1:9633\(['\"]\)|\1${SP0_P2P_NODE_ID}@127.0.0.1:9633\2|" config.toml
     fi
 
     sed -i -e "s/MaxExecuteNumber = .*/MaxExecuteNumber = 1/g" config.toml
@@ -258,6 +259,20 @@ function clean_local_sp_env() {
 # reset sps #
 #############
 function reset_sp() {
+  # Only reset replaces the local P2P identity. Generate both values together,
+  # before stopping any node or resetting its data; never log the keypair.
+  local pair SP0_P2P_PRIVATE_KEY SP0_P2P_NODE_ID
+  if [[ ! -x "$sp_bin" ]]; then
+    echo "Cannot generate local bootstrap identity: gnfd-sp is missing or not executable; run --rebuild first" >&2
+    return 1
+  fi
+  pair=$("$sp_bin" p2p.create.key -n 1) || { echo "Cannot generate local bootstrap identity; reset aborted" >&2; return 1; }
+  SP0_P2P_PRIVATE_KEY=$(printf '%s\n' "$pair" | awk '$1=="0" && $2=="private" && $3=="key:" {print $4}')
+  SP0_P2P_NODE_ID=$(printf '%s\n' "$pair" | awk '$1=="0" && $2=="node" && $3=="id" && $4=="key:" {print $5}')
+  if ! [[ $SP0_P2P_PRIVATE_KEY =~ ^[[:xdigit:]]{64}$ && $SP0_P2P_NODE_ID =~ ^16Uiu[1-9A-HJ-NP-Za-km-z]{48}$ ]]; then
+    echo "Invalid local bootstrap identity; reset aborted" >&2
+    return 1
+  fi
   stop_sp
   reset_sql_db
   reset_piece_store
