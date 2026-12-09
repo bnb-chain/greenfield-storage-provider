@@ -240,19 +240,11 @@ function print_work_dir() {
 # rebuild sp #
 ##############
 function rebuild() {
-  build_sp || return 1
-  install_sp_binaries
-}
-
-function build_sp() {
-  (cd "${workspace}/../.." && bash ./build.sh)
-}
-
-function install_sp_binaries() {
+  bash ${workspace}/../../build.sh
   mkdir -p ${workspace}/${SP_DEPLOY_DIR}
   for ((i=0;i<${SP_NUM};i++));do
     mkdir -p ${workspace}/${SP_DEPLOY_DIR}/sp${i}
-    cp -rf ${sp_bin} ${workspace}/${SP_DEPLOY_DIR}/sp${i}/${sp_bin_name}${i} || return 1
+    cp -rf ${sp_bin} ${workspace}/${SP_DEPLOY_DIR}/sp${i}/${sp_bin_name}${i}
   done
 }
 
@@ -270,7 +262,10 @@ function reset_sp() {
   # Only reset replaces the local P2P identity. Generate both values together,
   # before stopping any node or resetting its data; never log the keypair.
   local pair SP0_P2P_PRIVATE_KEY SP0_P2P_NODE_ID
-  build_sp || return 1
+  if [[ ! -x "$sp_bin" ]]; then
+    echo "Cannot generate local bootstrap identity: gnfd-sp is missing or not executable; run --rebuild first" >&2
+    return 1
+  fi
   pair=$("$sp_bin" p2p.create.key -n 1) || { echo "Cannot generate local bootstrap identity; reset aborted" >&2; return 1; }
   SP0_P2P_PRIVATE_KEY=$(printf '%s\n' "$pair" | awk '$1=="0" && $2=="private" && $3=="key:" {print $4}')
   SP0_P2P_NODE_ID=$(printf '%s\n' "$pair" | awk '$1=="0" && $2=="node" && $3=="id" && $4=="key:" {print $5}')
@@ -281,7 +276,7 @@ function reset_sp() {
   stop_sp
   reset_sql_db
   reset_piece_store
-  install_sp_binaries || return 1
+  rebuild
   make_config
 }
 
