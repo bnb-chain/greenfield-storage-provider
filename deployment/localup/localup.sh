@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
-basedir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+basedir=$(cd `dirname $0`; pwd)
 workspace=${basedir}
-source "${workspace}/env.info"
+source ${workspace}/env.info
 sp_bin_name=gnfd-sp
 sp_bin=${workspace}/../../build/${sp_bin_name}
 
@@ -129,7 +129,8 @@ function make_config() {
     else
       p2p_port="127.0.0.1:"$((SP_START_PORT+1000*$index + 1))
       sed -i -e "s/P2PAddress = '.*'/P2PAddress = '${p2p_port}'/g" config.toml
-      sed -i -e "s|^\([[:space:]]*\)Bootstrap = \[.*\]|\1Bootstrap = ['${SP0_P2P_NODE_ID}@127.0.0.1:9633']|" config.toml
+      sed -i -e "s|^\([[:space:]]*Bootstrap = \)\[\]|\1['${SP0_P2P_NODE_ID}@127.0.0.1:9633']|;
+        /^[[:space:]]*Bootstrap = /s|\(['\"]\)[[:alnum:]]\{1,\}@127\.0\.0\.1:9633\(['\"]\)|\1${SP0_P2P_NODE_ID}@127.0.0.1:9633\2|" config.toml
     fi
 
     sed -i -e "s/MaxExecuteNumber = .*/MaxExecuteNumber = 1/g" config.toml
@@ -315,6 +316,4 @@ function main() {
   esac
 }
 
-if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-  main "$@"
-fi
+main $@
