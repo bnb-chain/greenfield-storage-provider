@@ -1,9 +1,11 @@
 package p2pnode
 
 import (
+	"encoding/hex"
 	"testing"
 
 	sdkmath "cosmossdk.io/math"
+	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/bnb-chain/greenfield-storage-provider/base/types/gfspp2p"
@@ -13,9 +15,11 @@ import (
 )
 
 func setupKM() (keys.KeyManager, error) {
-	// the private key comes from greenfield/sdk/keys/ unit test
-	privKey := "ab463aca3d2965233da3d1d6108aa521274c5ddc2369ff72970a52a451863fbf"
-	return keys.NewPrivateKeyManager(privKey)
+	privKey, err := crypto.GenerateKey()
+	if err != nil {
+		return nil, err
+	}
+	return keys.NewPrivateKeyManager(hex.EncodeToString(crypto.FromECDSA(privKey)))
 }
 
 func Test_verifyPingMsgSignature(t *testing.T) {

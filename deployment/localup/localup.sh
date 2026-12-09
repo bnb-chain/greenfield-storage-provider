@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
-basedir=$(cd `dirname $0`; pwd)
+basedir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 workspace=${basedir}
-source ${workspace}/env.info
+source "${workspace}/env.info"
 sp_bin_name=gnfd-sp
 sp_bin=${workspace}/../../build/${sp_bin_name}
 
@@ -129,7 +129,7 @@ function make_config() {
     else
       p2p_port="127.0.0.1:"$((SP_START_PORT+1000*$index + 1))
       sed -i -e "s/P2PAddress = '.*'/P2PAddress = '${p2p_port}'/g" config.toml
-      sed -i -e "s/Bootstrap = \[\]/Bootstrap = \[\'16Uiu2HAmG4KTyFsK71BVwjY4z6WwcNBVb6vAiuuL9ASWdqiTzNZH@127.0.0.1:9633\'\]/g" config.toml
+      sed -i -e "s|^\([[:space:]]*\)Bootstrap = \[.*\]|\1Bootstrap = ['${SP0_P2P_NODE_ID}@127.0.0.1:9633']|" config.toml
     fi
 
     sed -i -e "s/MaxExecuteNumber = .*/MaxExecuteNumber = 1/g" config.toml
@@ -239,11 +239,19 @@ function print_work_dir() {
 # rebuild sp #
 ##############
 function rebuild() {
-  bash ${workspace}/../../build.sh
+  build_sp || return 1
+  install_sp_binaries
+}
+
+function build_sp() {
+  (cd "${workspace}/../.." && bash ./build.sh)
+}
+
+function install_sp_binaries() {
   mkdir -p ${workspace}/${SP_DEPLOY_DIR}
   for ((i=0;i<${SP_NUM};i++));do
     mkdir -p ${workspace}/${SP_DEPLOY_DIR}/sp${i}
-    cp -rf ${sp_bin} ${workspace}/${SP_DEPLOY_DIR}/sp${i}/${sp_bin_name}${i}
+    cp -rf ${sp_bin} ${workspace}/${SP_DEPLOY_DIR}/sp${i}/${sp_bin_name}${i} || return 1
   done
 }
 
@@ -258,10 +266,21 @@ function clean_local_sp_env() {
 # reset sps #
 #############
 function reset_sp() {
+  # Only reset replaces the local P2P identity. Generate both values together,
+  # before stopping any node or resetting its data; never log the keypair.
+  local pair SP0_P2P_PRIVATE_KEY SP0_P2P_NODE_ID
+  build_sp || return 1
+  pair=$("$sp_bin" p2p.create.key -n 1) || { echo "Cannot generate local bootstrap identity; reset aborted" >&2; return 1; }
+  SP0_P2P_PRIVATE_KEY=$(printf '%s\n' "$pair" | awk '$1=="0" && $2=="private" && $3=="key:" {print $4}')
+  SP0_P2P_NODE_ID=$(printf '%s\n' "$pair" | awk '$1=="0" && $2=="node" && $3=="id" && $4=="key:" {print $5}')
+  if ! [[ $SP0_P2P_PRIVATE_KEY =~ ^[[:xdigit:]]{64}$ && $SP0_P2P_NODE_ID =~ ^16Uiu[1-9A-HJ-NP-Za-km-z]{48}$ ]]; then
+    echo "Invalid local bootstrap identity; reset aborted" >&2
+    return 1
+  fi
   stop_sp
   reset_sql_db
   reset_piece_store
-  rebuild
+  install_sp_binaries || return 1
   make_config
 }
 
@@ -296,4 +315,6 @@ function main() {
   esac
 }
 
-main $@
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  main "$@"
+fi
