@@ -197,15 +197,24 @@ func (r *RequestContext) CheckIfSigExpiry() error {
 	if requestExpiredTimestamp == "" {
 		requestExpiredTimestamp = r.request.URL.Query().Get(commonhttp.HTTPHeaderExpiryTimestamp)
 	}
+	return checkSignatureExpiry(requestExpiredTimestamp, time.Now())
+}
+
+func checkSignatureExpiry(requestExpiredTimestamp string, now time.Time) error {
 	expiryDate, parseErr := time.Parse(ExpiryDateFormat, requestExpiredTimestamp)
 	if parseErr != nil {
 		return ErrInvalidExpiryDateHeader
 	}
-	expiryAge := int32(time.Until(expiryDate).Seconds())
-	if MaxExpiryAgeInSec < expiryAge || expiryAge < 0 {
+	expiryAge := expiryDate.Sub(now)
+	if expiryAge <= 0 || expiryAge > time.Duration(MaxExpiryAgeInSec)*time.Second {
 		return ErrInvalidExpiryDateHeader
 	}
 	return nil
+}
+
+// Check the expiry carried by the signed URL itself, not a request header.
+func (r *RequestContext) checkPreSignedURLExpiry() error {
+	return checkSignatureExpiry(r.request.URL.Query().Get(commonhttp.HTTPHeaderExpiryTimestamp), time.Now())
 }
 
 // verifySignatureForGNFD1Ecdsa used to verify request type GNFD1_ECDSA, return (address, nil) if check succeed
@@ -276,7 +285,9 @@ func (r *RequestContext) verifySignatureForGNFD1Eddsa(requestSignature string) (
 
 // verifyGNFD1EddsaSignatureFromPreSignedURL used to verify off-chain-auth signature, return (address, nil) if check succeed. The auth information will be parsed from URL.
 func (r *RequestContext) verifyGNFD1EddsaSignatureFromPreSignedURL(authenticationStr string, account string, domain string) (sdk.AccAddress, error) {
-	var err error
+	if err := r.checkPreSignedURLExpiry(); err != nil {
+		return nil, err
+	}
 	offChainSig, err := parseSignatureFromRequest(authenticationStr)
 	if err != nil {
 		return nil, err
@@ -284,19 +295,23 @@ func (r *RequestContext) verifyGNFD1EddsaSignatureFromPreSignedURL(authenticatio
 
 	// check request integrity
 	realMsgToSign := commonhttp.GetMsgToSignInGNFD1AuthForPreSignedURL(r.request)
-	_, err = r.g.baseApp.GfSpClient().VerifyGNFD1EddsaSignature(r.Context(), account, domain, offChainSig, realMsgToSign)
+	valid, err := r.g.baseApp.GfSpClient().VerifyGNFD1EddsaSignature(r.Context(), account, domain, offChainSig, realMsgToSign)
 	if err != nil {
 		log.Errorw("failed to verify off chain signature", "error", err)
 		return nil, err
-	} else {
-		userAddress, _ := sdk.AccAddressFromHexUnsafe(account)
-		return userAddress, nil
 	}
+	if !valid {
+		return nil, ErrNoPermission
+	}
+	userAddress, _ := sdk.AccAddressFromHexUnsafe(account)
+	return userAddress, nil
 }
 
 // verifyGNFD2EddsaSignatureFromPreSignedURL used to verify off-chain-auth-v2 signature, return (address, nil) if check succeed. The auth information will be parsed from URL.
 func (r *RequestContext) verifyGNFD2EddsaSignatureFromPreSignedURL(authenticationStr string, account string, domain string, userPublicKey string) (sdk.AccAddress, error) {
-	var err error
+	if err := r.checkPreSignedURLExpiry(); err != nil {
+		return nil, err
+	}
 	offChainSig, err := parseSignatureFromRequest(authenticationStr)
 	if err != nil {
 		return nil, err
@@ -304,14 +319,16 @@ func (r *RequestContext) verifyGNFD2EddsaSignatureFromPreSignedURL(authenticatio
 
 	// check request integrity
 	realMsgToSign := commonhttp.GetMsgToSignInGNFD1AuthForPreSignedURL(r.request)
-	_, err = r.g.baseApp.GfSpClient().VerifyGNFD2EddsaSignature(r.Context(), account, domain, userPublicKey, offChainSig, realMsgToSign)
+	valid, err := r.g.baseApp.GfSpClient().VerifyGNFD2EddsaSignature(r.Context(), account, domain, userPublicKey, offChainSig, realMsgToSign)
 	if err != nil {
 		log.Errorw("failed to verify off chain signature", "error", err)
 		return nil, err
-	} else {
-		userAddress, _ := sdk.AccAddressFromHexUnsafe(account)
-		return userAddress, nil
 	}
+	if !valid {
+		return nil, ErrNoPermission
+	}
+	userAddress, _ := sdk.AccAddressFromHexUnsafe(account)
+	return userAddress, nil
 }
 
 // verifySignatureForGNFD2Eddsa used to verify off-chain-auth signature, return (address, nil) if check succeed

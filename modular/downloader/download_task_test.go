@@ -346,6 +346,13 @@ func TestPreDownloadPiece(t *testing.T) {
 
 func TestHandleDownloadPieceTask(t *testing.T) {
 	d := setup(t)
+	ctrl := gomock.NewController(t)
+	mockSPDB := spdb.NewMockSPDB(ctrl)
+	d.baseApp.SetGfSpDB(mockSPDB)
+	mockConsensusAPI := consensus.NewMockConsensus(ctrl)
+	d.baseApp.SetConsensus(mockConsensusAPI)
+	mockPieceStoreAPI := piecestore.NewMockPieceStore(ctrl)
+	d.baseApp.SetPieceStore(mockPieceStoreAPI)
 	mockTask1 := &gfsptask.GfSpDownloadPieceTask{
 		Task: &gfsptask.GfSpTask{},
 		BucketInfo: &storagetypes.BucketInfo{
@@ -357,11 +364,16 @@ func TestHandleDownloadPieceTask(t *testing.T) {
 			ObjectStatus: storagetypes.OBJECT_STATUS_SEALED,
 		},
 		StorageParams: &storagetypes.Params{},
+		EnableCheck:   true,
 	}
 
-	// failed due to exceed max download concurrent
-	_, err := d.HandleDownloadPieceTask(context.TODO(), mockTask1)
-	assert.NotNil(t, err)
+	// A full downloader must reject before reading or mutating the quota ledger.
+	d.downloadParallel = 2
+	d.downloading = 1
+	data, err := d.HandleDownloadPieceTask(context.TODO(), mockTask1)
+	require.ErrorIs(t, err, ErrExceedRequest)
+	require.Nil(t, data)
+	require.EqualValues(t, 1, d.downloading)
 
 	// succeed
 	d.downloading = 1
@@ -369,7 +381,7 @@ func TestHandleDownloadPieceTask(t *testing.T) {
 	d.pieceCache, _ = lru.New(100)
 	d.baseApp.SetPieceOp(&gfsppieceop.GfSpPieceOp{})
 	mockTask2 := &gfsptask.GfSpDownloadPieceTask{
-		Task: &gfsptask.GfSpTask{},
+		Task: &gfsptask.GfSpTask{UserAddress: "reader"},
 		BucketInfo: &storagetypes.BucketInfo{
 			Id:         sdkmath.NewUint(100),
 			BucketName: "mock_task2_bucket",
@@ -384,13 +396,22 @@ func TestHandleDownloadPieceTask(t *testing.T) {
 				MaxSegmentSize: 16 * 1024 * 1024,
 			},
 		},
+		EnableCheck: true,
 	}
-	ctrl := gomock.NewController(t)
-	mockPieceStoreAPI := piecestore.NewMockPieceStore(ctrl)
-	d.baseApp.SetPieceStore(mockPieceStoreAPI)
-	mockPieceStoreAPI.EXPECT().GetPiece(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return([]byte{'1'}, nil)
-	_, err = d.HandleDownloadPieceTask(context.TODO(), mockTask2)
-	assert.Nil(t, err)
+	mockGRPCAPI := gfspclient.NewMockGfSpClientAPI(ctrl)
+	d.baseApp.SetGfSpClient(mockGRPCAPI)
+	mockGRPCAPI.EXPECT().ReportTask(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	mockConsensusAPI.EXPECT().QueryVirtualGroupFamily(gomock.Any(), gomock.Any()).Return(&virtualgrouptypes.GlobalVirtualGroupFamily{}, nil)
+	mockConsensusAPI.EXPECT().QuerySPByID(gomock.Any(), gomock.Any()).Return(&sptypes.StorageProvider{}, nil)
+	gomock.InOrder(
+		mockSPDB.EXPECT().GetBucketTraffic(gomock.Any(), gomock.Any()).Return(&spdb.BucketTraffic{}, nil),
+		mockSPDB.EXPECT().CheckQuotaAndAddReadRecord(gomock.Any(), gomock.Any()).Return(nil),
+		mockPieceStoreAPI.EXPECT().GetPiece(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return([]byte{'1'}, nil),
+	)
+	data, err = d.HandleDownloadPieceTask(context.TODO(), mockTask2)
+	require.NoError(t, err)
+	require.Equal(t, []byte{'1'}, data)
+	require.EqualValues(t, 1, d.downloading)
 }
 
 func TestPostDownloadPiece(t *testing.T) {

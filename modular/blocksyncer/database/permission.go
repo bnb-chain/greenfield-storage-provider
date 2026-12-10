@@ -45,7 +45,19 @@ func (db *DB) MultiSaveStatementToSQL(ctx context.Context, statements []*models.
 	return stat.SQL.String(), stat.Vars
 }
 
+// ReplacePolicyStatementsToSQL keeps the removal and insert in one ordered
+// entry. The indexer executes each event's SQL map in a transaction, but the
+// order of distinct entries in that map is undefined.
+func (db *DB) ReplacePolicyStatementsToSQL(ctx context.Context, policyID common.Hash, statements []*models.Statements) (string, []interface{}) {
+	remove, removeArgs := db.RemoveStatementsToSQL(ctx, policyID)
+	if len(statements) == 0 {
+		return remove, removeArgs
+	}
+	insert, insertArgs := db.MultiSaveStatementToSQL(ctx, statements)
+	return remove + "; " + insert, append(removeArgs, insertArgs...)
+}
+
 func (db *DB) RemoveStatementsToSQL(ctx context.Context, policyID common.Hash) (string, []interface{}) {
-	stat := db.Db.Session(&gorm.Session{DryRun: true}).Table((&models.Statements{}).TableName()).Where("policy_id = ?", policyID).Update("removed", true).Statement
+	stat := db.Db.Session(&gorm.Session{DryRun: true}).Table((&models.Statements{}).TableName()).Where("policy_id = ? AND removed = ?", policyID, false).Update("removed", true).Statement
 	return stat.SQL.String(), stat.Vars
 }

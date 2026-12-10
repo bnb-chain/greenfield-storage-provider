@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 
+	commonhttp "github.com/bnb-chain/greenfield-common/go/http"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 
@@ -284,7 +286,7 @@ func TestRequestContext_verifyGNFD1EddsaSignatureFromPreSignedURL(t *testing.T) 
 		{
 			name: "parseSignatureFromRequest returns error",
 			fn: func() *RequestContext {
-				return &RequestContext{g: setup(t)}
+				return &RequestContext{request: &http.Request{URL: &url.URL{}}}
 			},
 			authenticationStr: "Signature",
 			wantedIsErr:       true,
@@ -320,7 +322,7 @@ func TestRequestContext_verifyGNFD1EddsaSignatureFromPreSignedURL(t *testing.T) 
 				ctrl := gomock.NewController(t)
 				m := gfspclient.NewMockGfSpClientAPI(ctrl)
 				m.EXPECT().VerifyGNFD1EddsaSignature(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(
-					false, nil).Times(1)
+					true, nil).Times(1)
 				g.baseApp.SetGfSpClient(m)
 				reqCtx := &RequestContext{g: g, request: &http.Request{
 					Method: http.MethodGet,
@@ -339,7 +341,11 @@ func TestRequestContext_verifyGNFD1EddsaSignatureFromPreSignedURL(t *testing.T) 
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := tt.fn().verifyGNFD1EddsaSignatureFromPreSignedURL(tt.authenticationStr, tt.account, tt.domain)
+			reqCtx := tt.fn()
+			q := reqCtx.request.URL.Query()
+			q.Set(commonhttp.HTTPHeaderExpiryTimestamp, time.Now().Add(time.Hour).Format(ExpiryDateFormat))
+			reqCtx.request.URL.RawQuery = q.Encode()
+			result, err := reqCtx.verifyGNFD1EddsaSignatureFromPreSignedURL(tt.authenticationStr, tt.account, tt.domain)
 			if tt.wantedIsErr {
 				assert.Equal(t, tt.wantedErr, err)
 				assert.Nil(t, result)
@@ -348,6 +354,27 @@ func TestRequestContext_verifyGNFD1EddsaSignatureFromPreSignedURL(t *testing.T) 
 				assert.NotNil(t, result)
 			}
 		})
+	}
+}
+
+func TestCheckSignatureExpiry(t *testing.T) {
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	assert.NoError(t, checkSignatureExpiry(now.Add(time.Hour).Format(ExpiryDateFormat), now))
+	assert.ErrorIs(t, checkSignatureExpiry(now.Format(ExpiryDateFormat), now.Add(time.Millisecond)), ErrInvalidExpiryDateHeader)
+	assert.ErrorIs(t, checkSignatureExpiry(now.Add(time.Duration(MaxExpiryAgeInSec+1)*time.Second).Format(ExpiryDateFormat), now), ErrInvalidExpiryDateHeader)
+}
+
+func TestPreSignedURLRequiresValidQueryExpiry(t *testing.T) {
+	for _, expiry := range []string{"", "invalid", time.Now().Add(-time.Hour).Format(ExpiryDateFormat)} {
+		q := url.Values{commonhttp.HTTPHeaderExpiryTimestamp: {expiry}}
+		req := &http.Request{URL: &url.URL{RawQuery: q.Encode()}, Header: make(http.Header)}
+		req.Header.Set(commonhttp.HTTPHeaderExpiryTimestamp, time.Now().Add(time.Hour).Format(ExpiryDateFormat))
+		reqCtx := &RequestContext{request: req}
+		assert.NoError(t, reqCtx.CheckIfSigExpiry())
+		_, err := reqCtx.verifyGNFD1EddsaSignatureFromPreSignedURL("", "", "")
+		assert.ErrorIs(t, err, ErrInvalidExpiryDateHeader)
+		_, err = reqCtx.verifyGNFD2EddsaSignatureFromPreSignedURL("", "", "", "")
+		assert.ErrorIs(t, err, ErrInvalidExpiryDateHeader)
 	}
 }
 

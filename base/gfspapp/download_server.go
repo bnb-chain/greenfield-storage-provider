@@ -107,11 +107,7 @@ func (g *GfSpBaseApp) OnDownloadPieceTask(ctx context.Context, downloadPieceTask
 		}
 	}()
 
-	err = g.downloader.PreDownloadPiece(ctx, downloadPieceTask)
-	if err != nil {
-		log.CtxErrorw(ctx, "failed to pre download piece", "task_info", downloadPieceTask.Info(), "error", err)
-		return nil, err
-	}
+	// The downloader must admit the request before checking and debiting quota.
 	data, err = g.downloader.HandleDownloadPieceTask(ctx, downloadPieceTask)
 	if err != nil {
 		log.CtxErrorw(ctx, "failed to download piece", "error", err)
