@@ -1219,10 +1219,10 @@ func TestGateModular_getObjectHandler(t *testing.T) {
 				return g
 			},
 			request: func() *http.Request {
-				path := fmt.Sprintf("%s%s.%s/%s?Authorization=GNFD1-EDDSA,Signature=48656c6c6f20476f7068657221&X-Gnfd-User-Address=user&X-Gnfd-App-Domain=app&X-Gnfd-Expiry-Timestamp=time",
-					scheme, mockBucketName, testDomain, mockObjectName)
+				validExpiryDateStr := time.Now().Add(time.Hour * 60).UTC().Format(ExpiryDateFormat)
+				path := fmt.Sprintf("%s%s.%s/%s?Authorization=GNFD1-EDDSA,Signature=48656c6c6f20476f7068657221&X-Gnfd-User-Address=0x0000000000000000000000000000000000000001&X-Gnfd-App-Domain=app&X-Gnfd-Expiry-Timestamp=%s",
+					scheme, mockBucketName, testDomain, mockObjectName, validExpiryDateStr)
 				req := httptest.NewRequest(http.MethodGet, path, strings.NewReader(""))
-				validExpiryDateStr := time.Now().Add(time.Hour * 60).Format(ExpiryDateFormat)
 				req.Header.Set(commonhttp.HTTPHeaderExpiryTimestamp, validExpiryDateStr)
 				req.Header.Set(GnfdAuthorizationHeader, "GNFD1-EDDSA,Signature=48656c6c6f20476f7068657221")
 				return req
@@ -1241,7 +1241,7 @@ func TestGateModular_getObjectHandler(t *testing.T) {
 				clientMock.EXPECT().VerifyPermission(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 					Return(&a, nil).Times(1)
 				c2 := clientMock.EXPECT().VerifyGNFD1EddsaSignature(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(),
-					gomock.Any()).Return(false, nil).Times(1)
+					gomock.Any()).Return(true, nil).Times(1)
 				gomock.InOrder(c1, c2)
 				clientMock.EXPECT().VerifyAuthentication(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 					Return(false, mockErr).Times(1)
@@ -1249,10 +1249,10 @@ func TestGateModular_getObjectHandler(t *testing.T) {
 				return g
 			},
 			request: func() *http.Request {
-				path := fmt.Sprintf("%s%s.%s/%s?Authorization=GNFD1-EDDSA,Signature=48656c6c6f20476f7068657221&X-Gnfd-User-Address=user&X-Gnfd-App-Domain=app&X-Gnfd-Expiry-Timestamp=time&view=true",
-					scheme, mockBucketName, testDomain, mockObjectName)
+				validExpiryDateStr := time.Now().Add(time.Hour * 60).UTC().Format(ExpiryDateFormat)
+				path := fmt.Sprintf("%s%s.%s/%s?Authorization=GNFD1-EDDSA,Signature=48656c6c6f20476f7068657221&X-Gnfd-User-Address=0x0000000000000000000000000000000000000001&X-Gnfd-App-Domain=app&X-Gnfd-Expiry-Timestamp=%s&view=true",
+					scheme, mockBucketName, testDomain, mockObjectName, validExpiryDateStr)
 				req := httptest.NewRequest(http.MethodGet, path, strings.NewReader(""))
-				validExpiryDateStr := time.Now().Add(time.Hour * 60).Format(ExpiryDateFormat)
 				req.Header.Set(commonhttp.HTTPHeaderExpiryTimestamp, validExpiryDateStr)
 				req.Header.Set(GnfdAuthorizationHeader, "GNFD1-EDDSA,Signature=48656c6c6f20476f7068657221")
 				return req
@@ -1271,7 +1271,7 @@ func TestGateModular_getObjectHandler(t *testing.T) {
 				clientMock.EXPECT().VerifyPermission(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 					Return(&a, nil).Times(1)
 				c2 := clientMock.EXPECT().VerifyGNFD1EddsaSignature(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(),
-					gomock.Any()).Return(false, nil).Times(1)
+					gomock.Any()).Return(true, nil).Times(1)
 				gomock.InOrder(c1, c2)
 				clientMock.EXPECT().VerifyAuthentication(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 					Return(false, nil).Times(1)
@@ -1279,10 +1279,10 @@ func TestGateModular_getObjectHandler(t *testing.T) {
 				return g
 			},
 			request: func() *http.Request {
-				path := fmt.Sprintf("%s%s.%s/%s?Authorization=GNFD1-EDDSA,Signature=48656c6c6f20476f7068657221&X-Gnfd-User-Address=user&X-Gnfd-App-Domain=app&X-Gnfd-Expiry-Timestamp=time&view=true",
-					scheme, mockBucketName, testDomain, mockObjectName)
+				validExpiryDateStr := time.Now().Add(time.Hour * 60).UTC().Format(ExpiryDateFormat)
+				path := fmt.Sprintf("%s%s.%s/%s?Authorization=GNFD1-EDDSA,Signature=48656c6c6f20476f7068657221&X-Gnfd-User-Address=0x0000000000000000000000000000000000000001&X-Gnfd-App-Domain=app&X-Gnfd-Expiry-Timestamp=%s&view=true",
+					scheme, mockBucketName, testDomain, mockObjectName, validExpiryDateStr)
 				req := httptest.NewRequest(http.MethodGet, path, strings.NewReader(""))
-				validExpiryDateStr := time.Now().Add(time.Hour * 60).Format(ExpiryDateFormat)
 				req.Header.Set(commonhttp.HTTPHeaderExpiryTimestamp, validExpiryDateStr)
 				req.Header.Set(GnfdAuthorizationHeader, "GNFD1-EDDSA,Signature=48656c6c6f20476f7068657221")
 				return req
