@@ -20,10 +20,10 @@ type Downloader interface {
     // resources, make statistics and do some other operations..
     PostDownloadObject(ctx context.Context, task task.DownloadObjectTask)
 
-    // PreDownloadPiece prepares to handle DownloadPiece, it can do some checks such as check for duplicates,
-    // if limitation of SP has been reached, etc.
+    // PreDownloadPiece checks the request and records any applicable read quota.
+    // HandleDownloadPieceTask calls it after concurrency admission.
     PreDownloadPiece(ctx context.Context, task task.DownloadPieceTask) error
-    // HandleDownloadPieceTask handles the DownloadPiece and get data from piece store.
+    // HandleDownloadPieceTask admits, accounts for, and reads a download piece.
     HandleDownloadPieceTask(ctx context.Context, task task.DownloadPieceTask) ([]byte, error)
     // PostDownloadPiece is called after HandleDownloadPieceTask, it can recycle
     // resources, make statistics and do some other operations.

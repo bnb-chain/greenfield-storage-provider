@@ -138,7 +138,6 @@ func TestGfSpBaseApp_GfSpDownloadPieceSuccess(t *testing.T) {
 	m1 := rcmgr.NewMockResourceScopeSpan(ctrl)
 	m1.EXPECT().Done().AnyTimes()
 	m.EXPECT().ReserveResource(gomock.Any(), gomock.Any()).Return(m1, nil).Times(1)
-	m.EXPECT().PreDownloadPiece(gomock.Any(), gomock.Any()).Return(nil).Times(1)
 	m.EXPECT().HandleDownloadPieceTask(gomock.Any(), gomock.Any()).Return([]byte("mockData"), nil).Times(1)
 	m.EXPECT().PostDownloadPiece(gomock.Any(), gomock.Any()).Return().Times(1)
 	req := &gfspserver.GfSpDownloadPieceRequest{DownloadPieceTask: &gfsptask.GfSpDownloadPieceTask{
@@ -189,30 +188,11 @@ func TestGfSpBaseApp_OnDownloadPieceTaskFailure1(t *testing.T) {
 }
 
 func TestGfSpBaseApp_OnDownloadPieceTaskFailure2(t *testing.T) {
-	t.Log("Failure case description: failed to pre download piece")
-	g := setup(t)
-	ctrl := gomock.NewController(t)
-	m := module.NewMockDownloader(ctrl)
-	g.downloader = m
-	m.EXPECT().PreDownloadPiece(gomock.Any(), gomock.Any()).Return(mockErr).Times(1)
-	downloadTask := &gfsptask.GfSpDownloadPieceTask{
-		Task: &gfsptask.GfSpTask{
-			Address: "mockAddress",
-		},
-		ObjectInfo: mockObjectInfo,
-	}
-	result, err := g.OnDownloadPieceTask(context.TODO(), downloadTask)
-	assert.Equal(t, mockErr, err)
-	assert.Nil(t, result)
-}
-
-func TestGfSpBaseApp_OnDownloadPieceTaskFailure3(t *testing.T) {
 	t.Log("Failure case description: failed to download piece")
 	g := setup(t)
 	ctrl := gomock.NewController(t)
 	m := module.NewMockDownloader(ctrl)
 	g.downloader = m
-	m.EXPECT().PreDownloadPiece(gomock.Any(), gomock.Any()).Return(nil).Times(1)
 	m.EXPECT().HandleDownloadPieceTask(gomock.Any(), gomock.Any()).Return(nil, mockErr).Times(1)
 	downloadTask := &gfsptask.GfSpDownloadPieceTask{
 		Task: &gfsptask.GfSpTask{

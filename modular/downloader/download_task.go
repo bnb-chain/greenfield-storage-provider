@@ -368,6 +368,9 @@ func (d *DownloadModular) HandleDownloadPieceTask(ctx context.Context, downloadP
 		pieceData []byte
 	)
 
+	if downloadPieceTask == nil {
+		return nil, ErrDanglingPointer
+	}
 	defer func() {
 		if err != nil {
 			downloadPieceTask.SetError(err)
@@ -383,6 +386,12 @@ func (d *DownloadModular) HandleDownloadPieceTask(ctx context.Context, downloadP
 			"current_download_concurrent", d.downloading, "max_download_concurrent", d.downloadParallel,
 			"task_info", downloadPieceTask.Info())
 		err = ErrExceedRequest
+		return nil, err
+	}
+
+	// A saturated downloader must reject the piece before quota is debited.
+	// Hold the same slot through preflight and the actual read.
+	if err = d.PreDownloadPiece(ctx, downloadPieceTask); err != nil {
 		return nil, err
 	}
 
